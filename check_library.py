@@ -6,7 +6,7 @@ from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parent
 SECTIONS = ("tools", "systems")
-HEADINGS = ("Назначение", "Зависимости", "Вход", "Выход",
+HEADINGS = ("Назначение", "Первоисточники", "Зависимости", "Вход", "Выход",
             "Настройка", "Использование", "Проверка")
 SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 
@@ -15,12 +15,17 @@ def text(path):
     return (ROOT / path).read_text(encoding="utf-8")
 
 
+def without_examples(markdown):
+    """Не учитываем комментарии и образцы разметки в блоках кода."""
+    markdown = re.sub(r"<!--.*?-->", "", markdown, flags=re.S)
+    return re.sub(r"^~~~.*?^~~~[ \t]*$|^```.*?^```[ \t]*$", "", markdown,
+                  flags=re.M | re.S)
+
+
 def links(markdown):
     """Относительные Markdown-ссылки вне примеров кода."""
-    visible = re.sub(r"^~~~.*?^~~~[ \t]*$|^```.*?^```[ \t]*$", "", markdown,
-                     flags=re.M | re.S)
     section = ""
-    for line in visible.splitlines():
+    for line in markdown.splitlines():
         if line.startswith("## "):
             section = line[3:].strip()
         plain = re.sub(r"`[^`]*`", "", line)
@@ -41,7 +46,7 @@ def validate():
         if not (ROOT / path).is_file():
             errors.append(f"{path} — нет файла")
             continue
-        doc = text(path)
+        doc = without_examples(text(path))
         skill = path.name == "SKILL.md"
         if skill:
             graph[path] = []
@@ -56,9 +61,14 @@ def validate():
             if key in names:
                 errors.append(f"{path} — имя {key} уже есть в {names[key]}")
             names[key] = path
+            sections = re.split(r"^##[ \t]+(.+?)[ \t]*$", doc, flags=re.M)
+            bodies = dict(zip(sections[1::2], sections[2::2]))
             for heading in HEADINGS:
-                if f"## {heading}" not in doc.splitlines():
+                if heading not in bodies:
                     errors.append(f"{path} — нет раздела «{heading}»")
+            sources = bodies.get("Первоисточники")
+            if sources is not None and not re.search(r"\w", sources):
+                errors.append(f"{path} — пустой раздел «Первоисточники»")
         for section, link in links(doc):
             try:
                 target = (ROOT / path.parent / link).resolve().relative_to(ROOT)
