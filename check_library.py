@@ -8,6 +8,7 @@ ROOT = Path(__file__).resolve().parent
 SECTIONS = ("tools", "systems")
 HEADINGS = ("Назначение", "Первоисточники", "Зависимости", "Вход", "Выход",
             "Настройка", "Использование", "Проверка")
+INTRO_LINK = "../../../README.md#знакомство"
 SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 
 
@@ -47,9 +48,14 @@ def validate():
             errors.append(f"{path} — нет файла")
             continue
         doc = without_examples(text(path))
+        if path == Path("README.md") and not re.search(r"^## Знакомство[ \t]*$", doc, re.M):
+            errors.append(f"{path} — нет раздела «Знакомство»")
         skill = path.name == "SKILL.md"
         if skill:
             graph[path] = []
+            intro = re.sub(r"`[^`\n]*`", "", doc.split("\n## ", 1)[0])
+            if f"]({INTRO_LINK})" not in intro:
+                errors.append(f"{path} — под заголовком нужна ссылка на знакомство с библиотекой")
             if len(path.parts) != 4 or not all(SLUG.fullmatch(s) for s in path.parts[1:3]):
                 errors.append(f"{path} — проверьте область и имя папки")
             header = re.match(r"\A---\n(.*?)\n---\s*(?:\n|$)", doc, re.S)
