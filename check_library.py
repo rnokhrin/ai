@@ -7,7 +7,9 @@ from urllib.parse import unquote, urlsplit
 ROOT = Path(__file__).resolve().parent
 SECTIONS = ("tools", "systems")
 HEADINGS = ("Назначение", "Первоисточники", "Зависимости", "Вход", "Выход",
-            "Настройка", "Использование", "Проверка")
+            "Совместимость", "Установка", "Настройка", "Первый запуск",
+            "Использование", "Контрольный пример", "Проверка",
+            "Устранение ошибок", "Повторный запуск", "Удаление", "Статус проверки")
 INTRO_LINK = "../../../README.md#знакомство"
 SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 
@@ -39,7 +41,7 @@ def links(markdown):
 def validate():
     errors, names, catalog = [], {}, set()
     graph = {}
-    files = {Path(p) for p in ("README.md", "CONTRIBUTING.md", "AGENTS.md")}
+    files = {Path(p) for p in ("README.md", "CONTRIBUTING.md", "AGENTS.md", "START.md")}
     for area in SECTIONS:
         files.add(Path(area, "README.md"))
         files.update(p.relative_to(ROOT) for p in (ROOT / area).rglob("*.md"))
@@ -50,10 +52,18 @@ def validate():
         doc = without_examples(text(path))
         if path == Path("README.md") and not re.search(r"^## Знакомство[ \t]*$", doc, re.M):
             errors.append(f"{path} — нет раздела «Знакомство»")
+        if path == Path("START.md"):
+            for name in ("Как выбрать режим", "Если нужен переход", "Если человек остаётся в чате",
+                         "Если новичок выбрал чат и ему трудно", "Если агент работает на компьютере"):
+                part = re.search(r"^## " + re.escape(name) + r"\s*?\n(.*?)(?=^## |\Z)", doc, re.M | re.S)
+                if not part or not re.search(r"\w", part[1]):
+                    errors.append(f"{path} — нужен заполненный раздел «{name}»")
         skill = path.name == "SKILL.md"
         if skill:
             graph[path] = []
             intro = re.sub(r"`[^`\n]*`", "", doc.split("\n## ", 1)[0])
+            if "](../../../START.md)" not in intro:
+                errors.append(f"{path} — под заголовком нужна ссылка на выбор режима")
             if f"]({INTRO_LINK})" not in intro:
                 errors.append(f"{path} — под заголовком нужна ссылка на знакомство с библиотекой")
             if len(path.parts) != 4 or not all(SLUG.fullmatch(s) for s in path.parts[1:3]):
@@ -72,9 +82,8 @@ def validate():
             for heading in HEADINGS:
                 if heading not in bodies:
                     errors.append(f"{path} — нет раздела «{heading}»")
-            sources = bodies.get("Первоисточники")
-            if sources is not None and not re.search(r"\w", sources):
-                errors.append(f"{path} — пустой раздел «Первоисточники»")
+                elif not re.search(r"\w", bodies[heading]):
+                    errors.append(f"{path} — пустой раздел «{heading}»")
         for section, link in links(doc):
             try:
                 target = (ROOT / path.parent / link).resolve().relative_to(ROOT)
